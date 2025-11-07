@@ -1,0 +1,381 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#0b1220">
+<title>PANCE Coach — PWA</title>
+<style>
+  :root{font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji','Segoe UI Emoji','Segoe UI Symbol';}
+  body{margin:0;background:#0f172a;color:#e5e7eb}
+  header{padding:16px 20px;border-bottom:1px solid #334155;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px}
+  main{max-width:980px;margin:0 auto;padding:24px 16px 120px}
+  .card{background:#111827;border:1px solid #374151;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.3);padding:20px;margin-bottom:16px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .btn{border:1px solid #475569;background:#1f2937;color:#e5e7eb;border-radius:12px;padding:10px 14px;cursor:pointer}
+  .btn:hover{background:#2b3647}
+  .btn.primary{background:#2563eb;border-color:#1d4ed8}
+  .btn.primary:hover{background:#1d4ed8}
+  .pill{font-size:12px;padding:4px 8px;border-radius:999px;border:1px solid #334155;background:#0b1220}
+  .choice{border:1px solid #334155;border-radius:12px;padding:12px;margin:8px 0;cursor:pointer;background:#0b1220}
+  .choice.correct{border-color:#22c55e;background:#052e13}
+  .choice.incorrect{border-color:#ef4444;background:#2a0b0b}
+  .meta{font-size:12px;color:#9ca3af}
+  .hidden{display:none}
+  input[type="file"]{display:none}
+  label.file{border:1px dashed #475569;border-radius:12px;padding:10px 14px;cursor:pointer;background:#0b1220}
+  .grid{display:grid;grid-template-columns: repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220;border-top:1px solid #334155;padding:10px 16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  select, input[type="checkbox"]{background:#0b1220;color:#e5e7eb;border:1px solid #334155;border-radius:10px;padding:8px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .chip{padding:6px 10px;border:1px solid #334155;border-radius:999px;background:#0b1220;font-size:12px}
+  /* Modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:1000}
+  .modal.show{display:flex}
+  .modal-content{max-width:95vw;max-height:90vh;background:#0b1220;padding:10px;border-radius:12px;border:1px solid #334155}
+  .modal-content img{max-width:100%;max-height:80vh;display:block;margin:0 auto}
+  .modal-caption{margin-top:8px;font-size:12px;color:#cbd5e1;text-align:center}
+</style>
+</head>
+<body>
+  <header>
+    <h1>📚 PANCE Coach</h1>
+    <span class="pill" id="status">Ready</span>
+    <div class="row" style="margin-left:auto">
+      <label class="file">📥 Load CSV <input id="csvFile" type="file" accept=".csv"></label>
+      <label class="file">📥 Load JSON <input id="jsonFile" type="file" accept=".json"></label>
+      <button class="btn" id="exportBtn">⬇️ Export Progress</button>
+      <button class="btn" id="resetBtn" title="Clear saved progress">🧹 Reset</button>
+      <button class="btn" id="installBtn" title="Install as app (PWA)">📲 Install</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card" id="filtersCard">
+      <h2 style="margin-top:0">Focus by System (multi-select)</h2>
+      <div id="systemsBox" class="chips"></div>
+      <div class="row" style="margin-top:8px">
+        <label><input type="checkbox" id="pharmOnly"> Pharmacology focus (Clinical Therapeutics)</label>
+        <label><input type="checkbox" id="pedsOnly"> Pediatrics focus</label>
+        <button class="btn" id="applyFiltersBtn">Apply Filters</button>
+      </div>
+      <p class="meta">Tip: Select multiple systems (e.g., Cardio + Pulm + Endo) and optionally layer Pharmacology/Pediatrics.</p>
+    </section>
+
+    <section class="card" id="introCard">
+      <h2 style="margin-top:0">Welcome</h2>
+      <p>Load a bank via CSV or JSON. Install on your device for offline. Image-based cases display in a zoomable viewer.</p>
+      <div class="grid">
+        <div class="card">
+          <strong>Daily Queue</strong>
+          <p>Spaced repetition prioritizes due items and weak areas.</p>
+        </div>
+        <div class="card">
+          <strong>Per-choice Rationales</strong>
+          <p>See why each distractor is wrong. Build real test-taking skill.</p>
+        </div>
+        <div class="card">
+          <strong>Focus Modes</strong>
+          <p>Filter by PANCE systems, plus Pharmacology and Pediatrics lenses.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card hidden" id="sessionCard">
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <span class="pill" id="sysPill">System</span>
+          <span class="pill" id="taskPill">Task</span>
+          <span class="pill" id="domainPill">PAEA</span>
+        </div>
+        <div class="meta"><span id="counter">0/0</span> • <span id="dueInfo">due</span></div>
+      </div>
+      <div class="row" id="mediaRow" style="gap:12px"></div>
+      <h3 id="stem" style="margin-top:10px"></h3>
+      <div id="choices"></div>
+      <div id="rationales" class="hidden">
+        <h4>Rationales</h4>
+        <div id="rA" class="card"></div>
+        <div id="rB" class="card"></div>
+        <div id="rC" class="card"></div>
+        <div id="rD" class="card"></div>
+        <p class="meta" id="explain"></p>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="flagBtn">🚩 Flag</button>
+        <button class="btn" id="againBtn">🔁 Again (Sooner)</button>
+        <button class="btn primary" id="goodBtn">✅ Good (Later)</button>
+      </div>
+    </section>
+
+    <section class="card hidden" id="emptyCard">
+      <h3>You're all caught up 🎉</h3>
+      <p>No items are due with the current filters. Try adding a new batch or adjusting the focus.</p>
+    </section>
+  </main>
+
+  <footer>
+    <button class="btn" id="newBatchBtn">➕ Add New Items</button>
+    <button class="btn" id="focusFlaggedBtn">🎯 Focus Flagged</button>
+  </footer>
+
+  <div id="imgModal" class="modal">
+    <div class="modal-content">
+      <img id="modalImage" src="" alt="">
+      <div class="modal-caption" id="modalCaption"></div>
+    </div>
+  </div>
+
+<script>
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('installBtn').disabled = false;
+});
+document.getElementById('installBtn').addEventListener('click', async ()=>{
+  if (!deferredPrompt) { alert('Install not available in this context. Try serving over HTTPS.'); return; }
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+});
+if ('serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(()=>{}); }
+
+function csvToRows(text){
+  const rows = []; let row = []; let field = '';
+  let inQuotes = false;
+  for (let i=0;i<text.length;i++){
+    const c = text[i], n = text[i+1];
+    if (inQuotes){
+      if (c === '"' && n === '"'){ field+='"'; i++; }
+      else if (c === '"'){ inQuotes = false; }
+      else { field += c; }
+    } else {
+      if (c === '"'){ inQuotes = true; }
+      else if (c === ','){ row.push(field); field=''; }
+      else if (c === '\n'){ row.push(field); rows.push(row); row=[]; field=''; }
+      else { field += c; }
+    }
+  }
+  if (field.length>0 || row.length>0){ row.push(field); rows.push(row); }
+  return rows;
+}
+function parseCSV(text){
+  const rows = csvToRows(text);
+  const header = rows.shift();
+  const data = rows.filter(r=>r.length===header.length).map(r => {
+    const obj = {}; header.forEach((h, i) => obj[h]=r[i]); return obj;
+  });
+  return data;
+}
+function save(key, value){ localStorage.setItem(key, JSON.stringify(value)); }
+function load(key, fallback){ try{ return JSON.parse(localStorage.getItem(key)) ?? fallback }catch{ return fallback } }
+function now(){ return Date.now(); }
+
+function normalizeFromJSON(obj){
+  // Accepts our JSON schema and maps to in-app schema
+  return {
+    ItemID: obj.item_id || obj.ItemID || '',
+    PANCE_System: obj.pance_system || obj.PANCE_System || '',
+    PANCE_Task: obj.pance_task || obj.PANCE_Task || '',
+    PAEA_Domain: obj.paea_domain || obj.PAEA_Domain || '',
+    Bloom_Level: obj.bloom_level || obj.Bloom_Level || '',
+    Difficulty: obj.difficulty || obj.Difficulty || 2,
+    Est_Time_Sec: obj.est_time_sec || obj.Est_Time_Sec || 60,
+    Tags: obj.tags || obj.Tags || '',
+    Stem: obj.stem || obj.Stem || '',
+    A: (obj.choices?.A) || obj.A || '',
+    B: (obj.choices?.B) || obj.B || '',
+    C: (obj.choices?.C) || obj.C || '',
+    D: (obj.choices?.D) || obj.D || '',
+    Correct: obj.correct || obj.Correct || 'A',
+    Explanation: obj.explanation || obj.Explanation || '',
+    Rationale_A: (obj.rationales?.A) || obj.Rationale_A || '',
+    Rationale_B: (obj.rationales?.B) || obj.Rationale_B || '',
+    Rationale_C: (obj.rationales?.C) || obj.Rationale_C || '',
+    Rationale_D: (obj.rationales?.D) || obj.Rationale_D || '',
+    Media_Type: obj.media?.type || '',
+    Media_URL: obj.media?.image_url || '',
+    Media_Alt: obj.media?.image_alt || '',
+    Media_Caption: obj.media?.image_caption || ''
+  };
+}
+
+// --- SM-2 like scheduler ---
+function initProgress(items){
+  const prog = load('pance_progress', {});
+  items.forEach(it => {
+    if (!prog[it.ItemID]){
+      prog[it.ItemID] = { ease: 2.5, interval: 0, due: 0, reps: 0, lapses: 0, flagged:false };
+    }
+  });
+  save('pance_progress', prog);
+  return prog;
+}
+function schedule(itemId, rating){
+  const prog = load('pance_progress', {});
+  const p = prog[itemId];
+  const min1d = 24*60*60*1000;
+  if (rating==='again'){
+    p.ease = Math.max(1.3, p.ease - 0.2);
+    p.interval = Math.max(0.04, p.interval*0.5);
+    p.due = now() + (p.reps===0 ? 15*60*1000 : 60*60*1000);
+    p.lapses += 1;
+  } else {
+    p.reps += 1;
+    if (p.reps===1){ p.interval = 1; }
+    else if (p.reps===2){ p.interval = 3; }
+    else { p.interval = Math.round(p.interval * p.ease); p.ease = Math.min(3.0, p.ease + 0.02); }
+    p.due = now() + p.interval*min1d;
+  }
+  save('pance_progress', Object.assign({}, prog, {[itemId]: p}));
+}
+
+// --- Filters & state ---
+let bank = []; let bankFiltered = [];
+let queue = []; let index = 0;
+let focusFlagged = false; let selectedSystems = new Set();
+
+function renderSystemChips(){
+  const box = document.getElementById('systemsBox');
+  box.innerHTML = '';
+  const systems = Array.from(new Set(bank.map(it => it.PANCE_System || '').filter(Boolean))).sort();
+  systems.forEach(sys=>{
+    const id = 'sys_'+sys.replace(/\W+/g,'_');
+    const label = document.createElement('label');
+    label.className = 'chip';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.id = id; cb.value = sys;
+    cb.onchange = ()=>{ if (cb.checked) selectedSystems.add(sys); else selectedSystems.delete(sys); };
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(' '+sys));
+    box.appendChild(label);
+  });
+}
+function passesFilters(it){
+  const pharm = document.getElementById('pharmOnly').checked;
+  const peds = document.getElementById('pedsOnly').checked;
+  if (selectedSystems.size && !selectedSystems.has(it.PANCE_System||'')) return false;
+  if (pharm && !(it.PANCE_Task||'').toLowerCase().includes('therapeutic')) return false;
+  if (peds){
+    const t = (it.Tags || '').toLowerCase();
+    if (!(t.includes('peds') || t.includes('pediatrics') || t.includes('pediatric'))) return false;
+  }
+  return true;
+}
+function applyFilters(){ bankFiltered = bank.filter(passesFilters); document.getElementById('status').textContent = bankFiltered.length ? `Filtered: ${bankFiltered.length} items` : 'No items match filters'; buildQueue(); renderItem(); }
+
+// --- Queue & render ---
+function buildQueue(){
+  const prog = load('pance_progress', {});
+  const source = bankFiltered.length ? bankFiltered : bank;
+  const due = source.filter(it => (prog[it.ItemID]?.due ?? 0) <= now());
+  due.sort((a,b)=>{
+    const pa = prog[a.ItemID], pb = prog[b.ItemID];
+    if ((pa.flagged?1:0) !== (pb.flagged?1:0)) return (pb.flagged?1:0) - (pa.flagged?1:0);
+    return (pa.interval||0) - (pb.interval||0);
+  });
+  const unseen = source.filter(it => (prog[it.ItemID]?.reps ?? 0)===0);
+  const q = due.slice(0, 20);
+  if (q.length < 10){ unseen.slice(0, 10-q.length).forEach(it => q.push(it)); }
+  queue = q; index = 0;
+  document.getElementById('counter').textContent = `0/${queue.length}`;
+  document.getElementById('dueInfo').textContent = `${due.length} due`;
+  document.getElementById('emptyCard').classList.toggle('hidden', queue.length!==0);
+  document.getElementById('sessionCard').classList.toggle('hidden', queue.length===0);
+}
+function renderMedia(it){
+  const row = document.getElementById('mediaRow'); row.innerHTML='';
+  if (it.Media_Type==='image' && it.Media_URL){
+    const thumb = document.createElement('img');
+    thumb.src = it.Media_URL; thumb.alt = it.Media_Alt||''; thumb.style.maxHeight='120px'; thumb.style.border='1px solid #334155'; thumb.style.borderRadius='8px'; thumb.style.cursor='zoom-in';
+    thumb.onclick = ()=>{
+      document.getElementById('modalImage').src = it.Media_URL;
+      document.getElementById('modalImage').alt = it.Media_Alt||'';
+      document.getElementById('modalCaption').textContent = it.Media_Caption||'';
+      document.getElementById('imgModal').classList.add('show');
+    };
+    row.appendChild(thumb);
+  }
+}
+document.getElementById('imgModal').addEventListener('click', ()=>{ document.getElementById('imgModal').classList.remove('show'); });
+
+function renderItem(){
+  if (queue.length===0){ buildQueue(); return; }
+  const it = queue[index]; if (!it){ buildQueue(); return; }
+  const prog = load('pance_progress', {});
+  document.getElementById('introCard').classList.add('hidden');
+  document.getElementById('sysPill').textContent = it.PANCE_System || '—';
+  document.getElementById('taskPill').textContent = it.PANCE_Task || '—';
+  document.getElementById('domainPill').textContent = it.PAEA_Domain || '—';
+  document.getElementById('stem').textContent = it.Stem;
+  renderMedia(it);
+  const choicesDiv = document.getElementById('choices'); choicesDiv.innerHTML = '';
+  ['A','B','C','D'].forEach(letter=>{
+    const div = document.createElement('div');
+    div.className = 'choice'; div.id = 'choice_'+letter;
+    div.textContent = `${letter}. ${it[letter]}`;
+    div.onclick = ()=>selectChoice(letter);
+    choicesDiv.appendChild(div);
+  });
+  document.getElementById('rationales').classList.add('hidden');
+  document.getElementById('rA').textContent = "A) " + (it.Rationale_A||'');
+  document.getElementById('rB').textContent = "B) " + (it.Rationale_B||'');
+  document.getElementById('rC').textContent = "C) " + (it.Rationale_C||'');
+  document.getElementById('rD').textContent = "D) " + (it.Rationale_D||'');
+  document.getElementById('explain').textContent = it.Explanation || '';
+  document.getElementById('flagBtn').textContent = (prog[it.ItemID]?.flagged ? '🚩 Unflag' : '🚩 Flag');
+  document.getElementById('counter').textContent = `${index+1}/${queue.length}`;
+}
+function selectChoice(letter){
+  const it = queue[index]; const correct = it.Correct?.trim();
+  ['A','B','C','D'].forEach(L=>{
+    const el = document.getElementById('choice_'+L); el.classList.remove('correct','incorrect');
+    if (L===correct){ el.classList.add('correct'); }
+    if (L===letter && L!==correct){ el.classList.add('incorrect'); }
+  });
+  document.getElementById('rationales').classList.remove('hidden');
+}
+function mark(rating){ const it = queue[index]; schedule(it.ItemID, rating); nextItem(); }
+function nextItem(){ index++; if (index >= queue.length){ buildQueue(); } renderItem(); }
+function toggleFlag(){ const it = queue[index]; const prog = load('pance_progress', {}); const p = prog[it.ItemID]; p.flagged = !p.flagged; save('pance_progress', Object.assign({}, prog, {[it.ItemID]: p})); document.getElementById('flagBtn').textContent = (p.flagged ? '🚩 Unflag' : '🚩 Flag'); }
+function addNewBatch(){
+  const prog = load('pance_progress', {}); const source = bankFiltered.length ? bankFiltered : bank;
+  let added = 0; for (const it of source){ const p = prog[it.ItemID]; if (p.reps===0 && queue.findIndex(q=>q.ItemID===it.ItemID)===-1){ queue.push(it); added++; if (added>=10) break; } }
+  if (added===0){ alert('No unseen items left for this focus.'); } renderItem();
+}
+function focusOnFlagged(){
+  focusFlagged = !focusFlagged; const prog = load('pance_progress', {}); const source = bankFiltered.length ? bankFiltered : bank;
+  if (focusFlagged){ queue = source.filter(it => prog[it.ItemID]?.flagged); index = 0; } else { buildQueue(); }
+  renderItem(); document.getElementById('focusFlaggedBtn').textContent = focusFlagged ? '🎯 Viewing Flagged' : '🎯 Focus Flagged';
+}
+
+// Event bindings
+document.getElementById('applyFiltersBtn').onclick = applyFilters;
+document.getElementById('goodBtn').onclick = ()=>mark('good');
+document.getElementById('againBtn').onclick = ()=>mark('again');
+document.getElementById('flagBtn').onclick = toggleFlag;
+document.getElementById('newBatchBtn').onclick = addNewBatch;
+document.getElementById('focusFlaggedBtn').onclick = focusOnFlagged;
+document.getElementById('resetBtn').onclick = ()=>{ if(confirm('Clear saved progress?')){ localStorage.removeItem('pance_progress'); alert('Progress cleared. Reload your bank to continue.'); location.reload(); } };
+document.getElementById('exportBtn').onclick = ()=>{ const prog = localStorage.getItem('pance_progress') || '{}'; const blob = new Blob([prog], {type:'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pance_progress.json'; a.click(); };
+
+// File load (CSV & JSON)
+document.getElementById('csvFile').addEventListener('change', (e)=>{
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(){ const text = reader.result; const data = parseCSV(text); bank = data; initProgress(bank); renderSystemChips(); document.getElementById('status').textContent = `Loaded ${bank.length} items (CSV)`; buildQueue(); renderItem(); };
+  reader.readAsText(file);
+});
+document.getElementById('jsonFile').addEventListener('change', (e)=>{
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(){ const arr = JSON.parse(reader.result); const data = Array.isArray(arr) ? arr.map(normalizeFromJSON) : []; bank = data; initProgress(bank); renderSystemChips(); document.getElementById('status').textContent = `Loaded ${bank.length} items (JSON)`; buildQueue(); renderItem(); };
+  reader.readAsText(file);
+});
+</script>
+</body>
+</html>
